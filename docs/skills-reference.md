@@ -124,14 +124,20 @@ Errors come back as MCP `tools/call` results with `isError: true` and a short me
 
   ```jsonc
   {
-    "status": "submitted",
+    "status": "success" | "failed" | "pending",
     "signature": "<base58 transaction signature>",
     "in_amount": "<decimal string, e.g. \"50\">",
-    "out_amount": "<decimal string | null>"
+    "out_amount": "<decimal string | null>",
+    "error": "<short text you can show the user>",   // failed, and pending with a code
+    "code": "<stable code, e.g. \"SWAP_SLIPPAGE_EXCEEDED\">" // same
   }
   ```
 
-  `out_amount` is `null` in Phase 1 — the swap is confirmed on-chain but the received amount is not yet resolved at return time. Surface what you have in plain language, e.g. "Your swap of X USDC was submitted. Transaction: `<signature>`." Treat `out_amount` as a best-effort bonus when non-null.
+  | `status` | Meaning | What to do |
+  | --- | --- | --- |
+  | `success` | The swap landed. | "Your swap of X USDC went through. Transaction: `<signature>`." `out_amount` is a best-effort bonus when non-null. |
+  | `pending` | Not confirmed yet. It may still land (`code: SWAP_STILL_CONFIRMING`, or no code). | **Don't call `wallet_swap` again.** Tell the user it's still confirming, share `signature`, and check the wallet's activity before any new swap. |
+  | `failed` | Nothing was swapped. `code` says why: `SWAP_QUOTE_EXPIRED`, `SWAP_SLIPPAGE_EXCEEDED` or `SWAP_FAILED`. | Show `error`. A new swap with a new `idempotency_key` is safe. |
 
 - **Common errors:** The gateway surfaces `error.message` from the upstream response body. These are the exact strings the agent will see:
 
@@ -144,6 +150,7 @@ Errors come back as MCP `tools/call` results with `isError: true` and a short me
   | `403` | `Transaction exceeds per-transaction cap` | "This swap exceeds your agent's per-transaction spending cap. Raise the cap in the dashboard." |
   | `403` | `Transaction exceeds daily cap` | "This swap exceeds your agent's 24-hour spending cap. Wait for the window to reset or raise the cap in the dashboard." |
   | `502` | `Signing service unavailable` | "Sanafi's signing service hit an error. Retry with the same idempotency key." |
+  | `504` | `Your swap is still confirming. Check your activity in a minute before trying again.` | Same as `pending`: don't swap again until the wallet's activity shows it didn't land. |
 
 ---
 
